@@ -22,6 +22,7 @@
 import random
 from typing import Optional
 from unittest import TestCase, main
+from unittest.mock import patch
 import time
 import os
 import re
@@ -147,6 +148,12 @@ class PulsarTest(TestCase):
         self.assertEqual(conf.replicate_subscription_state_enabled(), False)
         conf.replicate_subscription_state_enabled(True)
         self.assertEqual(conf.replicate_subscription_state_enabled(), True)
+
+        self.assertEqual(conf.expire_time_of_incomplete_chunked_message_ms(), 60000)
+        self.assertIs(conf.expire_time_of_incomplete_chunked_message_ms(1000), conf)
+        self.assertEqual(conf.expire_time_of_incomplete_chunked_message_ms(), 1000)
+        conf.expire_time_of_incomplete_chunked_message_ms(0)
+        self.assertEqual(conf.expire_time_of_incomplete_chunked_message_ms(), 0)
 
     def test_connect_error(self):
         with self.assertRaises(ValueError):
@@ -1664,6 +1671,55 @@ class PulsarTest(TestCase):
         producer.send(bytes(bytearray(os.urandom(data_size))), None)
         msg = consumer.receive(TM)
         self.assertEqual(len(msg.data()), data_size)
+
+    def test_consumer_expire_time_of_incomplete_chunked_message(self):
+        client = Client(self.serviceUrl)
+        try:
+            topic = "test_chunking_expire_%s" % uuid.uuid4()
+            data_size = 10 * 1024 * 1024
+            payload = os.urandom(data_size)
+            producer = client.create_producer(topic, chunking_enabled=True)
+
+            created_confs = []
+
+            def capture_conf():
+                conf = ConsumerConfiguration()
+                created_confs.append(conf)
+                return conf
+
+            with patch.object(pulsar._pulsar, "ConsumerConfiguration", side_effect=capture_conf):
+                default_consumer = client.subscribe(topic, "sub-default")
+                custom_consumer = client.subscribe(
+                    topic,
+                    "sub-custom",
+                    expire_time_of_incomplete_chunked_message_ms=5000,
+                )
+                disabled_consumer = client.subscribe(
+                    topic,
+                    "sub-disabled",
+                    expire_time_of_incomplete_chunked_message_ms=0,
+                )
+
+            self.assertEqual(
+                [c.expire_time_of_incomplete_chunked_message_ms() for c in created_confs],
+                [60000, 5000, 0],
+            )
+
+            producer.send(payload)
+            for consumer in (default_consumer, custom_consumer, disabled_consumer):
+                msg = consumer.receive(TM)
+                self.assertEqual(msg.data(), payload)
+                consumer.acknowledge(msg)
+                consumer.close()
+
+            self._check_value_error(lambda: client.subscribe(
+                topic,
+                "sub-invalid",
+                expire_time_of_incomplete_chunked_message_ms="invalid",
+            ))
+            producer.close()
+        finally:
+            client.close()
 
     def test_invalid_chunking_config(self):
         client = Client(self.serviceUrl)

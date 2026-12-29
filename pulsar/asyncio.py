@@ -734,7 +734,8 @@ class Client:
                         None,
                         crypto_failure_action: ConsumerCryptoFailureAction =
                         ConsumerCryptoFailureAction.FAIL,
-                        is_pattern_topic: bool = False) -> Consumer:
+                        is_pattern_topic: bool = False,
+                        expire_time_of_incomplete_chunked_message_ms: int = 60000) -> Consumer:
         """
         Subscribe to the given topic and subscription combination.
 
@@ -800,6 +801,9 @@ class Client:
         is_pattern_topic: bool, default=False
             Whether `topic` is a regex pattern. If it's True when `topic` is a list, a ValueError
             will be raised.
+        expire_time_of_incomplete_chunked_message_ms: int, default=60000
+            The time in milliseconds after which incomplete chunked messages
+            expire if not all chunks are received. Set to 0 to disable.
 
         Returns
         -------
@@ -843,6 +847,9 @@ class Client:
         conf.max_pending_chunked_message(max_pending_chunked_message)
         conf.auto_ack_oldest_chunked_message_on_queue_full(
             auto_ack_oldest_chunked_message_on_queue_full
+        )
+        conf.expire_time_of_incomplete_chunked_message_ms(
+            expire_time_of_incomplete_chunked_message_ms
         )
         conf.start_message_id_inclusive(start_message_id_inclusive)
         if batch_receive_policy:

@@ -1254,6 +1254,7 @@ class Client:
                   regex_subscription_mode: RegexSubscriptionMode = RegexSubscriptionMode.PersistentOnly,
                   dead_letter_policy: Union[None, ConsumerDeadLetterPolicy] = None,
                   crypto_failure_action: ConsumerCryptoFailureAction = ConsumerCryptoFailureAction.FAIL,
+                  expire_time_of_incomplete_chunked_message_ms: int = 60000,
                   ):
         """
         Subscribe to the given topic and subscription combination.
@@ -1370,6 +1371,10 @@ class Client:
             to decrypt the message. If message is also compressed, decompression will fail. If the
             message contains batch messages, client will not be able to retrieve individual messages
             in the batch.
+        expire_time_of_incomplete_chunked_message_ms: int, default=60000
+          If the producer fails to publish all the chunks of a message, the consumer expires
+          incomplete chunks if it cannot receive all chunks within this duration in milliseconds.
+          Set to 0 to disable expiring incomplete chunked messages.
         """
         _check_type(str, subscription_name, 'subscription_name')
         _check_type(ConsumerType, consumer_type, 'consumer_type')
@@ -1394,6 +1399,8 @@ class Client:
         _check_type(bool, batch_index_ack_enabled, 'batch_index_ack_enabled')
         _check_type(RegexSubscriptionMode, regex_subscription_mode, 'regex_subscription_mode')
         _check_type(ConsumerCryptoFailureAction, crypto_failure_action, 'crypto_failure_action')
+        _check_type(int, expire_time_of_incomplete_chunked_message_ms,
+                    'expire_time_of_incomplete_chunked_message_ms')
 
         conf = _pulsar.ConsumerConfiguration()
         conf.consumer_type(consumer_type)
@@ -1423,6 +1430,7 @@ class Client:
         conf.replicate_subscription_state_enabled(replicate_subscription_state_enabled)
         conf.max_pending_chunked_message(max_pending_chunked_message)
         conf.auto_ack_oldest_chunked_message_on_queue_full(auto_ack_oldest_chunked_message_on_queue_full)
+        conf.expire_time_of_incomplete_chunked_message_ms(expire_time_of_incomplete_chunked_message_ms)
         conf.start_message_id_inclusive(start_message_id_inclusive)
         if batch_receive_policy:
             conf.batch_receive_policy(batch_receive_policy.policy())

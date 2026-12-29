@@ -342,6 +342,11 @@ void export_config(py::module_& m) {
         .def("auto_ack_oldest_chunked_message_on_queue_full",
              &ConsumerConfiguration::setAutoAckOldestChunkedMessageOnQueueFull,
              return_value_policy::reference)
+        .def("expire_time_of_incomplete_chunked_message_ms",
+             &ConsumerConfiguration::getExpireTimeOfIncompleteChunkedMessageMs)
+        .def("expire_time_of_incomplete_chunked_message_ms",
+             &ConsumerConfiguration::setExpireTimeOfIncompleteChunkedMessageMs,
+             return_value_policy::reference)
         .def("start_message_id_inclusive", &ConsumerConfiguration::isStartMessageIdInclusive)
         .def("start_message_id_inclusive", &ConsumerConfiguration::setStartMessageIdInclusive,
              return_value_policy::reference)

@@ -25,12 +25,14 @@ Unit tests for asyncio Pulsar client API.
 # pylint: disable=missing-function-docstring
 
 import asyncio
+import os
 import time
 from typing import List
 from unittest import (
     main,
     IsolatedAsyncioTestCase,
 )
+from unittest.mock import patch
 
 import pulsar  # pylint: disable=import-error
 import _pulsar # pylint: disable=import-error
@@ -595,6 +597,58 @@ class AsyncioTest(IsolatedAsyncioTestCase):
         self.assertIn("token supplier failed", str(e.exception))
 
         await client.close()
+
+    async def test_consumer_expire_time_of_incomplete_chunked_message(self):
+        topic = f'asyncio-test-chunking-expire-{time.time()}'
+        data_size = 10 * 1024 * 1024
+        payload = os.urandom(data_size)
+        producer = await self._client.create_producer(
+            topic,
+            batching_enabled=False,
+            chunking_enabled=True,
+        )
+
+        orig_conf_cls = _pulsar.ConsumerConfiguration
+        created_confs = []
+
+        def capture_conf():
+            conf = orig_conf_cls()
+            created_confs.append(conf)
+            return conf
+
+        with patch.object(_pulsar, 'ConsumerConfiguration', side_effect=capture_conf):
+            default_consumer = await self._client.subscribe(topic, 'sub-default')
+            custom_consumer = await self._client.subscribe(
+                topic,
+                'sub-custom',
+                expire_time_of_incomplete_chunked_message_ms=5000,
+            )
+            disabled_consumer = await self._client.subscribe(
+                topic,
+                'sub-disabled',
+                expire_time_of_incomplete_chunked_message_ms=0,
+            )
+
+        self.assertEqual(
+            [c.expire_time_of_incomplete_chunked_message_ms() for c in created_confs],
+            [60000, 5000, 0],
+        )
+
+        await producer.send(payload)
+        for consumer in (default_consumer, custom_consumer, disabled_consumer):
+            msg = await asyncio.wait_for(consumer.receive(), TIMEOUT_MS / 1000)
+            self.assertEqual(msg.data(), payload)
+            await consumer.acknowledge(msg)
+            await consumer.close()
+
+        with self.assertRaises(TypeError):
+            await self._client.subscribe(
+                topic,
+                'sub-invalid',
+                expire_time_of_incomplete_chunked_message_ms='invalid',
+            )
+
+        await producer.close()
 
 
 class AsyncioSetFutureTest(IsolatedAsyncioTestCase):
